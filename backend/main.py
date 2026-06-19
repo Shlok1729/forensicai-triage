@@ -1,7 +1,12 @@
-from fastapi import FastAPI
+import io
+import csv
+from fastapi.responses import Response
+from fastapi import FastAPI, UploadFile, File
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 from engine.pii_detector import analyze_text
+from engine.ocr_processor import extract_text_from_pdf
+from database.supabase_client import save_forensic_data
 
 app = FastAPI(title="Forensic AI Backend")
 
@@ -13,22 +18,58 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# Create a data model for testing text
-class TextPayload(BaseModel):
-    text: str
-
 @app.get("/")
 def read_root():
     return {"status": "online"}
 
-# New Endpoint to Test the AI Engine!
-@app.post("/api/analyze-text")
-def analyze_sample_text(payload: TextPayload):
-    # Send the text to our AI engine
-    results = analyze_text(payload.text)
+# THE NEW ENDPOINT: Handles PDF File Uploads!
+@app.post("/api/analyze-document")
+async def analyze_document(file: UploadFile = File(...)):
+    # 1. Read the PDF
+    file_bytes = await file.read()
+    extracted_text = extract_text_from_pdf(file_bytes)
+    
+    # 2. Extract PII via AI
+    results = analyze_text(extracted_text)
+    
+    # 3. SAVE TO DATABASE!
+    doc_id = save_forensic_data(file.filename, results)
     
     return {
-        "status": "Success",
+        "filename": file.filename,
+        "database_id": doc_id,
+        "status": "Saved to Database",
         "pii_found_count": len(results),
         "data": results
     }
+
+@app.get("/api/export/{document_id}")
+def export_report(document_id: str, format: str = "csv"):
+    from database.supabase_client import get_document_report
+    
+    # 1. Fetch data from the database
+    data = get_document_report(document_id)
+    
+    # 2. Return JSON if requested
+    if format == "json":
+        return {"document_id": document_id, "total_records": len(data), "data": data}
+        
+    # 3. Generate CSV if requested
+    output = io.StringIO()
+    # Define our CSV columns
+    fieldnames = ["Database ID", "Data Category", "Extracted Value (Redacted)", "Actual Value (UNREDACTED)", "Confidence Score"]
+    writer = csv.DictWriter(output, fieldnames=fieldnames)
+    
+    writer.writeheader()
+    for row in data:
+        writer.writerow({
+            "Database ID": row["id"],
+            "Data Category": row["category"],
+            "Extracted Value (Redacted)": row["redacted_value"],
+            "Actual Value (UNREDACTED)": row.get("raw_value", "N/A"), # <--- Added raw value
+            "Confidence Score": row["confidence_score"]
+        })
+        
+    # Send the CSV file to the browser as a download
+    headers = {"Content-Disposition": f"attachment; filename=Forensic_Report_{document_id}.csv"}
+    return Response(content=output.getvalue(), media_type="text/csv", headers=headers)
