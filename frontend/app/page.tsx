@@ -27,7 +27,7 @@ export default function Home() {
 
     try {
       // Send the file to our Python Backend!
-      const response = await axios.post("https://cyber-forensic-saas.onrender.com", formData, {
+      const response = await axios.post("https://cyber-forensic-saas.onrender.com/api/analyze-document", formData, {
         headers: { "Content-Type": "multipart/form-data" },
       });
       setResults(response.data);
