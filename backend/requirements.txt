@@ -1,0 +1,9 @@
+fastapi
+uvicorn
+supabase
+spacy
+python-multipart
+pypdf
+pytesseract
+pdf2image
+python-dotenv
