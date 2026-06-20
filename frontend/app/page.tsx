@@ -122,7 +122,7 @@ export default function Home() {
                   Export CSV
                 </a>
                 <a 
-                  href={`https://cyber-forensic-saas.onrender.comapi/export/${results.database_id}?format=json`}
+                  href={`https://cyber-forensic-saas.onrender.com/api/export/${results.database_id}?format=json`}
                   target="_blank"
                   className="flex-1 flex items-center justify-center py-2 bg-slate-800 hover:bg-slate-700 text-white rounded-lg border border-slate-600 transition-colors text-sm font-semibold"
                 >
