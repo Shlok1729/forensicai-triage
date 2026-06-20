@@ -114,7 +114,7 @@ export default function Home() {
               {/* EXPORT BUTTONS */}
               <div className="flex gap-4 mt-4">
                 <a 
-                  href={`http://127.0.0.1:8000/api/export/${results.database_id}?format=csv`}
+                  href={`https://cyber-forensic-saas.onrender.com/api/export/${results.database_id}?format=csv`}
                   download
                   className="flex-1 flex items-center justify-center py-2 bg-slate-800 hover:bg-slate-700 text-white rounded-lg border border-slate-600 transition-colors text-sm font-semibold"
                 >
@@ -122,7 +122,7 @@ export default function Home() {
                   Export CSV
                 </a>
                 <a 
-                  href={`http://127.0.0.1:8000/api/export/${results.database_id}?format=json`}
+                  href={`https://cyber-forensic-saas.onrender.comapi/export/${results.database_id}?format=json`}
                   target="_blank"
                   className="flex-1 flex items-center justify-center py-2 bg-slate-800 hover:bg-slate-700 text-white rounded-lg border border-slate-600 transition-colors text-sm font-semibold"
                 >
