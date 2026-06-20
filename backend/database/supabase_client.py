@@ -35,15 +35,19 @@ def save_forensic_data(filename: str, pii_results: list):
     # 3. Save the PII records linked to this document
     # 3. Save the PII records linked to this document
     for item in pii_results:
-        # Mask the value for the UI (e.g. 123-45-6789 -> ***-**-6789)
-        redacted = item['value'][-4:] if len(item['value']) > 4 else item['value']
-        redacted_value = f"***-**-{redacted}"
+        # Only apply ***-**-1234 masking to Numbers, leave Names alone!
+        if item['type'] in ['SSN', 'Credit Card']:
+            redacted = item['value'][-4:] if len(item['value']) > 4 else item['value']
+            redacted_value = f"***-**-{redacted}"
+        else:
+            redacted_value = item['value'] # Keep the name readable
         
         supabase.table("detected_pii").insert({
             "document_id": doc_id,
             "category": item['type'],
             "redacted_value": redacted_value,
-            "raw_value": item['value'], # <--- THE NEW UNREDACTED LINE
+            "raw_value": item['value'],
+            "associated_person": item.get("associated_person", "Unknown"),
             "confidence_score": 0.99
         }).execute()
 

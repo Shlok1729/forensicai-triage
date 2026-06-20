@@ -57,16 +57,17 @@ def export_report(document_id: str, format: str = "csv"):
     # 3. Generate CSV if requested
     output = io.StringIO()
     # Define our CSV columns
-    fieldnames = ["Database ID", "Data Category", "Extracted Value (Redacted)", "Actual Value (UNREDACTED)", "Confidence Score"]
+    fieldnames = ["Database ID", "Belongs To (Context)", "Data Category", "Extracted Value (Redacted)", "Actual Value", "Confidence Score"]
     writer = csv.DictWriter(output, fieldnames=fieldnames)
     
     writer.writeheader()
     for row in data:
         writer.writerow({
             "Database ID": row["id"],
+            "Belongs To (Context)": row.get("associated_person", "Unknown"), # <-- NEW LINE!
             "Data Category": row["category"],
             "Extracted Value (Redacted)": row["redacted_value"],
-            "Actual Value (UNREDACTED)": row.get("raw_value", "N/A"), # <--- Added raw value
+            "Actual Value": row.get("raw_value", "N/A"),
             "Confidence Score": row["confidence_score"]
         })
         
