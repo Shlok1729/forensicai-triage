@@ -8,6 +8,7 @@ export default function Home() {
   const [loading, setLoading] = useState(false);
   const [results, setResults] = useState<any>(null);
   const [error, setError] = useState("");
+  const API_URL = process.env.NEXT_PUBLIC_API_URL || "https://cyber-forensic-saas.onrender.com";
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files && e.target.files[0]) {
@@ -27,7 +28,7 @@ export default function Home() {
 
     try {
       // Send the file to our Python Backend!
-      const response = await axios.post("https://cyber-forensic-saas.onrender.com/api/analyze-document", formData, {
+      const response = await axios.post('${API_URL}/api/analyze-document', formData, {
         headers: { "Content-Type": "multipart/form-data" },
       });
       setResults(response.data);
@@ -114,7 +115,7 @@ export default function Home() {
               {/* EXPORT BUTTONS */}
               <div className="flex gap-4 mt-4">
                 <a 
-                  href={`https://cyber-forensic-saas.onrender.com/api/export/${results.database_id}?format=csv`}
+                  href={`${API_URL}/api/export/${results.database_id}?format=csv`}
                   download
                   className="flex-1 flex items-center justify-center py-2 bg-slate-800 hover:bg-slate-700 text-white rounded-lg border border-slate-600 transition-colors text-sm font-semibold"
                 >
@@ -122,7 +123,7 @@ export default function Home() {
                   Export CSV
                 </a>
                 <a 
-                  href={`https://cyber-forensic-saas.onrender.com/api/export/${results.database_id}?format=json`}
+                  href={`${API_URL}/api/export/${results.database_id}?format=json`}
                   target="_blank"
                   className="flex-1 flex items-center justify-center py-2 bg-slate-800 hover:bg-slate-700 text-white rounded-lg border border-slate-600 transition-colors text-sm font-semibold"
                 >
