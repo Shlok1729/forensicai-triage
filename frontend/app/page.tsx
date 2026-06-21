@@ -28,7 +28,7 @@ export default function Home() {
 
     try {
       // Send the file to our Python Backend!
-      const response = await axios.post('${API_URL}/api/analyze-document', formData, {
+      const response = await axios.post(`${API_URL}/api/analyze-document`, formData, {
         headers: { "Content-Type": "multipart/form-data" },
       });
       setResults(response.data);
