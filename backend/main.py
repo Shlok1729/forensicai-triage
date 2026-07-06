@@ -7,6 +7,7 @@ from pydantic import BaseModel
 from engine.pii_detector import analyze_text
 from engine.ocr_processor import extract_text_from_pdf
 from database.supabase_client import save_forensic_data
+from engine.vision_agent import extract_with_gpt4o
 
 app = FastAPI(title="Forensic AI Backend")
 
@@ -25,14 +26,13 @@ def read_root():
 # THE NEW ENDPOINT: Handles PDF File Uploads!
 @app.post("/api/analyze-document")
 async def analyze_document(file: UploadFile = File(...)):
-    # 1. Read the PDF
+    # 1. Read the raw file
     file_bytes = await file.read()
-    extracted_text = extract_text_from_pdf(file_bytes)
     
-    # 2. Extract PII via AI
-    results = analyze_text(extracted_text)
+    # 2. ULTRA ACCURACY EXTRACTION (Bypasses local OCR entirely)
+    results = extract_with_gpt4o(file_bytes)
     
-    # 3. SAVE TO DATABASE!
+    # 3. SAVE TO DATABASE
     doc_id = save_forensic_data(file.filename, results)
     
     return {

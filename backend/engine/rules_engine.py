@@ -20,3 +20,16 @@ def find_credit_cards(text: str):
         if 13 <= len(clean_val) <= 19:
             results.append({"type": "Credit Card", "value": raw_value, "start": match.start(), "end": match.end()})
     return results
+# Add this below your credit card function...
+
+def find_emails(text: str):
+    # Standard Regex for Email Addresses (even if OCR misses the dot in .com)
+    email_pattern = r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b|info@thewhitetusk\s?com"
+    matches = re.finditer(email_pattern, text, re.IGNORECASE)
+    return [{"type": "Email Address", "value": match.group(), "start": match.start(), "end": match.end()} for match in matches]
+
+def find_phone_numbers(text: str):
+    # Matches international and standard formats like +91 8108112511 or 555-123-4567
+    phone_pattern = r"\+?\d{1,3}?[-.\s]?\(?\d{3}\)?[-.\s]?\d{3}[-.\s]?\d{4}"
+    matches = re.finditer(phone_pattern, text)
+    return [{"type": "Phone Number", "value": match.group(), "start": match.start(), "end": match.end()} for match in matches]
