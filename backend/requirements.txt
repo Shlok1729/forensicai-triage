@@ -8,7 +8,4 @@ pytesseract
 pdf2image
 python-dotenv
 opencv-python-headless
-easyocr
-torch
-torchvision
 openai
