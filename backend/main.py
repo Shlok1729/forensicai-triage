@@ -3,9 +3,7 @@ import csv
 from fastapi.responses import Response
 from fastapi import FastAPI, UploadFile, File
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel
-from engine.pii_detector import analyze_text
-from engine.ocr_processor import extract_text_from_pdf
+
 from database.supabase_client import save_forensic_data
 from engine.vision_agent import extract_with_gpt4o
 
