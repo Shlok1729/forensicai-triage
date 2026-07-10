@@ -2,18 +2,26 @@
 
 import { useState } from "react";
 import axios from "axios";
-import { ShieldAlert, UploadCloud, FileText, CheckCircle, AlertTriangle, Download } from "lucide-react";
+import { ShieldAlert, UploadCloud, FileText, CheckCircle, AlertTriangle, Download, Trash2, Edit2, User, Eye } from "lucide-react";
+
+const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8000";
+
 export default function Home() {
   const [file, setFile] = useState<File | null>(null);
+  const [fileUrl, setFileUrl] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [results, setResults] = useState<any>(null);
+  const [editableData, setEditableData] = useState<any[]>([]);
+  const [isApproved, setIsApproved] = useState(false);
   const [error, setError] = useState("");
-  const API_URL = process.env.NEXT_PUBLIC_API_URL || "https://cyber-forensic-saas.onrender.com";
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files && e.target.files[0]) {
-      setFile(e.target.files[0]);
+      const selectedFile = e.target.files[0];
+      setFile(selectedFile);
+      setFileUrl(URL.createObjectURL(selectedFile)); // Creates a local URL to view the PDF!
       setResults(null);
+      setIsApproved(false);
       setError("");
     }
   };
@@ -27,14 +35,45 @@ export default function Home() {
     formData.append("file", file);
 
     try {
-      // Send the file to our Python Backend!
-      const response = await axios.post(`${API_URL}/api/analyze-document`, formData, {
-        headers: { "Content-Type": "multipart/form-data" },
-      });
+      const response = await axios.post(`${API_URL}/api/analyze-document`, formData);
       setResults(response.data);
+      setEditableData(response.data.data); // Copy AI data into our editable state
     } catch (err) {
-      setError("Failed to analyze document. Make sure your backend is running!");
+      setError("Failed to analyze document.");
       console.error(err);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // --- HUMAN IN THE LOOP FUNCTIONS ---
+  const handleEditValue = (index: number, newValue: string) => {
+    const newData = [...editableData];
+    newData[index].value = newValue;
+    setEditableData(newData);
+  };
+
+  const handleEditPerson = (index: number, newPerson: string) => {
+    const newData = [...editableData];
+    newData[index].associated_person = newPerson;
+    setEditableData(newData);
+  };
+
+  const handleDelete = (index: number) => {
+    const newData = [...editableData];
+    newData.splice(index, 1);
+    setEditableData(newData);
+  };
+
+  const handleApproveAll = async () => {
+    setLoading(true);
+    try {
+      await axios.post(`${API_URL}/api/update-document/${results.database_id}`, {
+        data: editableData
+      });
+      setIsApproved(true);
+    } catch (err) {
+      console.error("Error saving edits", err);
     } finally {
       setLoading(false);
     }
@@ -42,120 +81,120 @@ export default function Home() {
 
   return (
     <div className="min-h-screen bg-slate-950 text-slate-200 p-8 font-sans">
-      {/* HEADER */}
-      <header className="flex items-center space-x-3 mb-10 border-b border-slate-800 pb-5">
-        <ShieldAlert className="text-emerald-500 w-8 h-8" />
-        <h1 className="text-2xl font-bold tracking-wider text-white">FORENSIC<span className="text-emerald-500">AI</span> TRIAGE</h1>
+      <header className="flex items-center justify-between mb-8 border-b border-slate-800 pb-5">
+        <div className="flex items-center space-x-3">
+          <ShieldAlert className="text-emerald-500 w-8 h-8" />
+          <h1 className="text-2xl font-bold tracking-wider text-white">FORENSIC<span className="text-emerald-500">AI</span> WORKSPACE</h1>
+        </div>
+        {isApproved && (
+          <span className="bg-emerald-900/50 text-emerald-400 px-4 py-2 rounded-full text-sm font-bold flex items-center">
+            <CheckCircle className="w-4 h-4 mr-2" />
+            Human Review Completed
+          </span>
+        )}
       </header>
 
-      <div className="max-w-6xl mx-auto grid grid-cols-1 md:grid-cols-2 gap-8">
-        
-        {/* LEFT COLUMN: UPLOAD ZONE */}
-        <div className="bg-slate-900 border border-slate-800 rounded-xl p-6 shadow-xl flex flex-col items-center justify-center min-h-[300px]">
-          <h2 className="text-xl font-semibold mb-4 text-white w-full">1. Upload Evidence</h2>
-          
-          <label className="w-full flex flex-col items-center px-4 py-10 bg-slate-950 text-slate-400 rounded-lg shadow-inner tracking-wide uppercase border border-slate-700 cursor-pointer hover:bg-slate-800 transition-colors border-dashed">
-            <UploadCloud className="w-10 h-10 mb-3 text-emerald-500" />
-            <span className="mt-2 text-sm leading-normal">
-              {file ? file.name : "Select a PDF file"}
-            </span>
-            <input type="file" className="hidden" accept=".pdf" onChange={handleFileChange} />
+      {/* IF NO RESULTS YET -> SHOW UPLOAD SCREEN */}
+      {!results ? (
+        <div className="max-w-2xl mx-auto bg-slate-900 border border-slate-800 rounded-xl p-8 shadow-xl flex flex-col items-center mt-20">
+          <h2 className="text-xl font-semibold mb-6 text-white">Upload Case Evidence</h2>
+          <label className="w-full flex flex-col items-center px-4 py-16 bg-slate-950 text-slate-400 rounded-lg shadow-inner tracking-wide uppercase border-2 border-slate-700 cursor-pointer hover:border-emerald-500 transition-colors border-dashed">
+            <UploadCloud className="w-12 h-12 mb-4 text-emerald-500" />
+            <span className="mt-2 text-sm leading-normal">{file ? file.name : "Select a PDF file"}</span>
+            <input type="file" className="hidden" accept=".pdf,image/*" onChange={handleFileChange} />
           </label>
-
-          <button 
-            onClick={handleUpload}
-            disabled={!file || loading}
-            className={`mt-6 w-full py-3 rounded-lg font-bold transition-all ${
-              !file || loading ? "bg-slate-700 text-slate-500 cursor-not-allowed" : "bg-emerald-600 hover:bg-emerald-500 text-white shadow-[0_0_15px_rgba(16,185,129,0.4)]"
-            }`}
-          >
-            {loading ? "Scanning Document..." : "Analyze Document"}
+          <button onClick={handleUpload} disabled={!file || loading} className={`mt-8 w-full py-4 rounded-lg font-bold transition-all ${!file || loading ? "bg-slate-700 text-slate-500 cursor-not-allowed" : "bg-emerald-600 hover:bg-emerald-500 text-white shadow-[0_0_15px_rgba(16,185,129,0.4)]"}`}>
+            {loading ? "AI is Scanning Document..." : "Initialize AI Analysis"}
           </button>
+          {error && <p className="text-red-400 mt-4 text-sm"><AlertTriangle className="w-4 h-4 inline mr-2" />{error}</p>}
+        </div>
+      ) : (
+
+        /* IF RESULTS EXIST -> SHOW SPLIT SCREEN REVIEW DASHBOARD */
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 h-[75vh]">
           
-          {error && <p className="text-red-400 mt-4 text-sm flex items-center"><AlertTriangle className="w-4 h-4 mr-2" />{error}</p>}
-        </div>
-
-        {/* RIGHT COLUMN: RESULTS */}
-        <div className="bg-slate-900 border border-slate-800 rounded-xl p-6 shadow-xl">
-          <h2 className="text-xl font-semibold mb-4 text-white flex items-center">
-            <FileText className="w-5 h-5 mr-2 text-slate-400" />
-            2. Triage Report
-          </h2>
-
-          {!results && !loading && (
-            <div className="h-full flex flex-col items-center justify-center text-slate-500 opacity-50 pb-10">
-              <ShieldAlert className="w-16 h-16 mb-4" />
-              <p>Awaiting document for analysis...</p>
+          {/* LEFT SIDE: DOCUMENT VIEWER */}
+          <div className="bg-slate-900 border border-slate-800 rounded-xl flex flex-col overflow-hidden shadow-xl">
+            <div className="bg-slate-800 p-3 border-b border-slate-700 flex items-center">
+              <Eye className="w-4 h-4 mr-2 text-slate-400" />
+              <h2 className="text-sm font-semibold text-slate-300">Evidence Viewer: {file?.name}</h2>
             </div>
-          )}
-
-          {loading && (
-            <div className="h-full flex flex-col items-center justify-center text-emerald-500 pb-10">
-              <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-emerald-500 mb-4"></div>
-              <p className="animate-pulse">Extracting PII Entities...</p>
+            <div className="flex-1 bg-slate-950 p-2">
+              {/* This iframe securely displays the local PDF */}
+              {fileUrl && <iframe src={fileUrl} className="w-full h-full rounded bg-white" />}
             </div>
-          )}
+          </div>
 
-          {results && (
-            <div className="space-y-4">
-              <div className="bg-slate-950 p-4 rounded-lg border border-slate-800 flex justify-between items-center">
-                <span className="text-sm text-slate-400">Database ID:</span>
-                <span className="text-xs font-mono text-slate-500 bg-slate-900 px-2 py-1 rounded">{results.database_id || "Not saved (RLS error?)"}</span>
-              </div>
+          {/* RIGHT SIDE: HUMAN REVIEW UI */}
+          <div className="bg-slate-900 border border-slate-800 rounded-xl flex flex-col shadow-xl overflow-hidden">
+            <div className="bg-slate-800 p-3 border-b border-slate-700 flex justify-between items-center">
+              <h2 className="text-sm font-semibold text-slate-300 flex items-center"><FileText className="w-4 h-4 mr-2" /> Triage & Review Queue</h2>
+              <span className="text-xs bg-slate-950 text-slate-400 px-2 py-1 rounded font-mono">ID: {results.database_id}</span>
+            </div>
+
+            <div className="flex-1 p-4 overflow-y-auto space-y-3 bg-slate-900">
+              <p className="text-sm text-slate-400 mb-4">Please verify the AI extracted data. Edit typos or delete false positives.</p>
               
-              <div className="bg-slate-950 p-4 rounded-lg border border-slate-800 flex justify-between items-center">
-                <span className="text-sm text-slate-400">Status:</span>
-                <span className="text-emerald-400 flex items-center text-sm"><CheckCircle className="w-4 h-4 mr-1"/> Processed Successfully</span>
-              </div>
-
-              <div className="bg-slate-950 p-4 rounded-lg border border-slate-800 flex justify-between items-center">
-                <span className="text-sm text-slate-400">PII Entities Found:</span>
-                <span className="text-xl font-bold text-red-400">{results.pii_found_count}</span>
-              </div>
-              {/* EXPORT BUTTONS */}
-              <div className="flex gap-4 mt-4">
-                <a 
-                  href={`${API_URL}/api/export/${results.database_id}?format=csv`}
-                  download
-                  className="flex-1 flex items-center justify-center py-2 bg-slate-800 hover:bg-slate-700 text-white rounded-lg border border-slate-600 transition-colors text-sm font-semibold"
-                >
-                  <Download className="w-4 h-4 mr-2 text-emerald-400" />
-                  Export CSV
-                </a>
-                <a 
-                  href={`${API_URL}/api/export/${results.database_id}?format=json`}
-                  target="_blank"
-                  className="flex-1 flex items-center justify-center py-2 bg-slate-800 hover:bg-slate-700 text-white rounded-lg border border-slate-600 transition-colors text-sm font-semibold"
-                >
-                  <Download className="w-4 h-4 mr-2 text-blue-400" />
-                  Export JSON
-                </a>
-              </div>
-
-              <div className="mt-6 border-t border-slate-800 pt-4">
-                <h3 className="text-sm font-semibold text-slate-400 mb-3 uppercase tracking-wider">Detected Entities</h3>
-                <div className="space-y-2 max-h-[300px] overflow-y-auto pr-2">
-                  {results.data.map((item: any, index: number) => (
-                    <div key={index} className="flex justify-between items-center p-3 bg-slate-800 rounded-md border border-slate-700 hover:border-slate-600 transition-colors">
-                      <span className={`text-xs font-bold px-2 py-1 rounded uppercase tracking-wider ${
-                        item.type === 'SSN' ? 'bg-red-900/50 text-red-400' : 
-                        item.type === 'Credit Card' ? 'bg-orange-900/50 text-orange-400' : 
-                        'bg-blue-900/50 text-blue-400'
-                      }`}>
-                        {item.type}
-                      </span>
-                      <span className="font-mono text-sm text-slate-200">{item.value}</span>
-                    </div>
-                  ))}
-                  {results.data.length === 0 && (
-                    <p className="text-slate-500 text-sm italic">No sensitive data detected in this document.</p>
+              {editableData.map((item: any, index: number) => (
+                <div key={index} className="bg-slate-950 p-3 rounded-lg border border-slate-700 flex flex-col gap-2 relative group hover:border-emerald-500 transition-colors">
+                  
+                  {/* Delete Button */}
+                  {!isApproved && (
+                    <button onClick={() => handleDelete(index)} className="absolute top-3 right-3 text-slate-500 hover:text-red-400 opacity-0 group-hover:opacity-100 transition-opacity">
+                      <Trash2 className="w-4 h-4" />
+                    </button>
                   )}
+
+                  <span className="text-xs font-bold text-blue-400 uppercase tracking-wider">{item.type}</span>
+                  
+                  {/* Editable Value */}
+                  <div className="flex items-center">
+                    <Edit2 className="w-3 h-3 text-slate-600 mr-2" />
+                    <input 
+                      type="text" 
+                      value={item.value} 
+                      onChange={(e) => handleEditValue(index, e.target.value)}
+                      disabled={isApproved}
+                      className="bg-transparent border-b border-slate-700 focus:border-emerald-500 outline-none text-sm text-white w-full py-1 disabled:text-slate-400 disabled:border-transparent"
+                    />
+                  </div>
+
+                  {/* Editable Context/Person */}
+                  <div className="flex items-center mt-1">
+                    <User className="w-3 h-3 text-slate-600 mr-2" />
+                    <input 
+                      type="text" 
+                      value={item.associated_person} 
+                      onChange={(e) => handleEditPerson(index, e.target.value)}
+                      disabled={isApproved}
+                      className="bg-transparent text-xs text-slate-400 outline-none w-full disabled:text-slate-500"
+                      placeholder="Linked to..."
+                    />
+                  </div>
                 </div>
-              </div>
+              ))}
             </div>
-          )}
+
+            {/* ACTION BUTTONS AT BOTTOM */}
+            <div className="p-4 bg-slate-800 border-t border-slate-700">
+              {!isApproved ? (
+                <button onClick={handleApproveAll} disabled={loading} className="w-full py-3 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg font-bold flex justify-center items-center">
+                  {loading ? "Saving to Database..." : <><CheckCircle className="w-5 h-5 mr-2" /> Approve & Finalize Review</>}
+                </button>
+              ) : (
+                <div className="flex gap-4">
+                  <a href={`${API_URL}/api/export/${results.database_id}?format=csv`} className="flex-1 py-3 bg-slate-950 hover:bg-slate-900 border border-slate-700 text-white rounded-lg font-bold flex justify-center items-center text-sm transition-colors">
+                    <Download className="w-4 h-4 mr-2 text-emerald-400" /> Export Compliance CSV
+                  </a>
+                  <a href={`${API_URL}/api/export/${results.database_id}?format=json`} target="_blank" className="flex-1 py-3 bg-slate-950 hover:bg-slate-900 border border-slate-700 text-white rounded-lg font-bold flex justify-center items-center text-sm transition-colors">
+                    <Download className="w-4 h-4 mr-2 text-blue-400" /> Export JSON
+                  </a>
+                </div>
+              )}
+            </div>
+          </div>
         </div>
-      </div>
+      )}
     </div>
   );
 }

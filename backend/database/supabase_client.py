@@ -15,6 +15,33 @@ def get_document_report(document_id: str):
     # Query Supabase for all PII linked to this document
     response = supabase.table("detected_pii").select("*").eq("document_id", document_id).execute()
     return response.data
+def update_forensic_data(doc_id: str, final_results: list):
+    """Replaces the AI's initial guess with the Human-Approved data."""
+    
+    # 1. Delete the old AI guesses for this document
+    supabase.table("detected_pii").delete().eq("document_id", doc_id).execute()
+    
+    # 2. Save the Human-Approved data
+    for item in final_results:
+        # Mask the data for the UI
+        if item['type'] in ['SSN', 'Credit Card']:
+            redacted = item['value'][-4:] if len(item['value']) > 4 else item['value']
+            redacted_value = f"***-**-{redacted}"
+        else:
+            redacted_value = item['value']
+            
+        supabase.table("detected_pii").insert({
+            "document_id": doc_id,
+            "category": item['type'],
+            "redacted_value": redacted_value,
+            "raw_value": item['value'],
+            "associated_person": item.get("associated_person", "Unknown"),
+            "confidence_score": 1.000 # 1.0 means Human Verified!
+        }).execute()
+        
+    # 3. Update the document status
+    status = "Contains PI" if len(final_results) > 0 else "No Exposed Data"
+    supabase.table("documents").update({"review_status": status}).eq("id", doc_id).execute()
 
 def save_forensic_data(filename: str, pii_results: list):
     """Saves the document and extracted PII into the database."""

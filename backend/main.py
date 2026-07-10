@@ -72,3 +72,12 @@ def export_report(document_id: str, format: str = "csv"):
     # Send the CSV file to the browser as a download
     headers = {"Content-Disposition": f"attachment; filename=Forensic_Report_{document_id}.csv"}
     return Response(content=output.getvalue(), media_type="text/csv", headers=headers)
+
+@app.post("/api/update-document/{doc_id}")
+def update_document(doc_id: str, payload: dict):
+    from database.supabase_client import update_forensic_data
+    
+    # Send the human-edited data to Supabase
+    update_forensic_data(doc_id, payload.get("data", []))
+    
+    return {"status": "Human Review Completed and Saved"}
