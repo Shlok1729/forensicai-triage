@@ -2,7 +2,7 @@ import { useState } from "react";
 import axios from "axios";
 import { UploadCloud, AlertTriangle } from "lucide-react";
 
-export default function UploadZone({ API_URL, onUploadSuccess }: any) {
+export default function UploadZone({ API_URL, onUploadSuccess, userId }: any) {
   const [file, setFile] = useState<File | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -21,6 +21,7 @@ export default function UploadZone({ API_URL, onUploadSuccess }: any) {
 
     const formData = new FormData();
     formData.append("file", file);
+    formData.append("uploader_id", userId); // Include the uploader's ID in the form data
 
     try {
       const response = await axios.post(`${API_URL}/api/analyze-document`, formData);

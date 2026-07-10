@@ -6,6 +6,7 @@ import AuthGate from "@/components/AuthGate";
 import DashboardHeader from "@/components/DashboardHeader";
 import UploadZone from "@/components/UploadZone";
 import ReviewWorkspace from "@/components/ReviewWorkspace";
+import CaseDashboard from "@/components/CaseDashboard";
 
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8000";
@@ -54,7 +55,10 @@ export default function Home() {
       />
 
       {!results ? (
-        <UploadZone API_URL={API_URL} onUploadSuccess={handleUploadSuccess} />
+        <>
+          <UploadZone API_URL={API_URL} userId={session.user.id} onUploadSuccess={handleUploadSuccess} />
+          <CaseDashboard API_URL={API_URL} userId={session.user.id} />
+        </>
       ) : (
         <ReviewWorkspace 
           file={file} 

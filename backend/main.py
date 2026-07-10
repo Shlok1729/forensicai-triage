@@ -1,7 +1,7 @@
 import io
 import csv
 from fastapi.responses import Response
-from fastapi import FastAPI, UploadFile, File
+from fastapi import FastAPI, UploadFile, File, Form
 from fastapi.middleware.cors import CORSMiddleware
 
 from database.supabase_client import save_forensic_data
@@ -22,24 +22,6 @@ def read_root():
     return {"status": "online"}
 
 # THE NEW ENDPOINT: Handles PDF File Uploads!
-@app.post("/api/analyze-document")
-async def analyze_document(file: UploadFile = File(...)):
-    # 1. Read the raw file
-    file_bytes = await file.read()
-    
-    # 2. ULTRA ACCURACY EXTRACTION (Bypasses local OCR entirely)
-    results = extract_with_gpt4o(file_bytes)
-    
-    # 3. SAVE TO DATABASE
-    doc_id = save_forensic_data(file.filename, results)
-    
-    return {
-        "filename": file.filename,
-        "database_id": doc_id,
-        "status": "Saved to Database",
-        "pii_found_count": len(results),
-        "data": results
-    }
 
 @app.get("/api/export/{document_id}")
 def export_report(document_id: str, format: str = "csv"):
@@ -81,3 +63,50 @@ def update_document(doc_id: str, payload: dict):
     update_forensic_data(doc_id, payload.get("data", []))
     
     return {"status": "Human Review Completed and Saved"}
+@app.post("/api/analyze-document")
+async def analyze_document(file: UploadFile = File(...), uploader_id: str = Form(...)): # <-- ADDED
+    file_bytes = await file.read()
+    results = extract_with_gpt4o(file_bytes)
+    
+    # Pass the ID to the database saver
+    doc_id = save_forensic_data(file.filename, results, uploader_id) 
+    
+    return {
+        "filename": file.filename,
+        "database_id": doc_id,
+        "status": "Saved to Database",
+        "pii_found_count": len(results),
+        "data": results
+    }
+
+# 2. Update the Dashboard endpoint to FILTER by the uploader_id
+@app.get("/api/documents")
+def get_all_documents(uploader_id: str): # <-- REQUIRE ID TO FETCH FILES
+    from database.supabase_client import supabase
+    
+    # ONLY fetch files where the uploader_id matches the logged-in user
+    response = supabase.table("documents").select("*").eq("uploader_id", uploader_id).order("uploaded_at", desc=True).execute()
+    
+    docs = response.data
+    for doc in docs:
+        pii_resp = supabase.table("detected_pii").select("id", count="exact").eq("document_id", doc['id']).execute()
+        doc['pii_count'] = pii_resp.count if pii_resp.count else 0
+        
+    return {"status": "success", "data": docs}
+@app.get("/api/document/{doc_id}")
+def get_single_document(doc_id: str):
+    from database.supabase_client import supabase
+    
+    # 1. Fetch the document details
+    doc_resp = supabase.table("documents").select("*").eq("id", doc_id).execute()
+    if not doc_resp.data:
+        return {"status": "error", "message": "Document not found"}
+        
+    # 2. Fetch all PII associated with this document
+    pii_resp = supabase.table("detected_pii").select("*").eq("document_id", doc_id).execute()
+    
+    return {
+        "status": "success",
+        "document": doc_resp.data[0],
+        "data": pii_resp.data
+    }

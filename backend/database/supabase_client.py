@@ -43,7 +43,7 @@ def update_forensic_data(doc_id: str, final_results: list):
     status = "Contains PI" if len(final_results) > 0 else "No Exposed Data"
     supabase.table("documents").update({"review_status": status}).eq("id", doc_id).execute()
 
-def save_forensic_data(filename: str, pii_results: list):
+def save_forensic_data(filename: str, pii_results: list, uploader_id: str):
     """Saves the document and extracted PII into the database."""
     
     # 1. We must have a dummy Tenant ID for our prototype
@@ -53,7 +53,8 @@ def save_forensic_data(filename: str, pii_results: list):
     doc_response = supabase.table("documents").insert({
         "filename": filename,
         "storage_path": f"/uploads/{filename}",
-        "review_status": "Contains PI" if len(pii_results) > 0 else "No Exposed Data"
+        "review_status": "Contains PI" if len(pii_results) > 0 else "No Exposed Data",
+        "uploader_id": uploader_id
         # We temporarily leave out tenant_id to bypass the strict RLS rules for the prototype
     }).execute()
     
