@@ -122,8 +122,17 @@ def get_single_document(doc_id: str):
     # 2. Fetch all PII associated with this document
     pii_resp = supabase.table("detected_pii").select("*").eq("document_id", doc_id).execute()
     
+    # 3. TRANSLATE DB COLUMNS TO REACT FORMAT!
+    formatted_data = []
+    for row in pii_resp.data:
+        formatted_data.append({
+            "type": row["category"],          # DB 'category' -> React 'type'
+            "value": row["raw_value"],        # DB 'raw_value' -> React 'value'
+            "associated_person": row["associated_person"]
+        })
+    
     return {
         "status": "success",
         "document": doc_resp.data[0],
-        "data": pii_resp.data
+        "data": formatted_data
     }
