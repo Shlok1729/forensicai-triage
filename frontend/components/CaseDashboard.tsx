@@ -21,6 +21,17 @@ export default function CaseDashboard({ API_URL, onOpenDocument, userId }: any) 
       setLoading(false);
     }
   };
+  const handleReviewClick = async (doc: any) => {
+    try {
+      // Fetch the historical AI data for this document
+      const response = await axios.get(`${API_URL}/api/document/${doc.id}`);
+      
+      // Send it up to the main page to open the split-screen!
+      onOpenDocument(doc, response.data.data);
+    } catch (error) {
+      console.error("Error opening document", error);
+    }
+  };
 
   return (
     <div className="max-w-6xl mx-auto bg-slate-900 border border-slate-800 rounded-xl p-8 shadow-xl mt-8">
@@ -64,7 +75,7 @@ export default function CaseDashboard({ API_URL, onOpenDocument, userId }: any) 
                     <span className="bg-slate-950 px-2 py-1 rounded font-bold text-slate-300">{doc.pii_count}</span>
                   </td>
                   <td className="px-4 py-4 text-right">
-                    <button className="text-emerald-500 hover:text-emerald-400 font-semibold flex items-center justify-end w-full">
+                    <button onClick={() => handleReviewClick(doc)} className="text-emerald-500 hover:text-emerald-400 font-semibold flex items-center justify-end w-full">
                       Review <ArrowRight className="w-4 h-4 ml-1" />
                     </button>
                   </td>

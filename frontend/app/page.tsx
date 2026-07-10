@@ -40,6 +40,18 @@ export default function Home() {
     setEditableData(initialData);
     setIsApproved(false);
   };
+  const handleOpenHistoricalDocument = (doc: any, historicalData: any[]) => {
+    // Reconstruct the "results" object so the ReviewWorkspace understands it
+    const reconstructedResults = { database_id: doc.id };
+    
+    // We don't have the physical file locally anymore, so we pass dummy data for the PDF viewer (for now)
+    setFile(new File([""], doc.filename)); 
+    setFileUrl(doc.storage_path); // We will fix this in the next step!
+    
+    setResults(reconstructedResults);
+    setEditableData(historicalData);
+    setIsApproved(doc.review_status === "Completed"); // If already approved, lock it
+  };
 
   // 1. Show Login Screen if not logged in
   if (!session) return <AuthGate />;
@@ -57,7 +69,7 @@ export default function Home() {
       {!results ? (
         <>
           <UploadZone API_URL={API_URL} userId={session.user.id} onUploadSuccess={handleUploadSuccess} />
-          <CaseDashboard API_URL={API_URL} userId={session.user.id} />
+          <CaseDashboard API_URL={API_URL} userId={session.user.id} onOpenDocument={handleOpenHistoricalDocument} />
         </>
       ) : (
         <ReviewWorkspace 

@@ -3,6 +3,8 @@ import csv
 from fastapi.responses import Response
 from fastapi import FastAPI, UploadFile, File, Form
 from fastapi.middleware.cors import CORSMiddleware
+import uuid # <-- NEW IMPORT AT THE TOP
+
 
 from database.supabase_client import save_forensic_data
 from engine.vision_agent import extract_with_gpt4o
@@ -63,13 +65,28 @@ def update_document(doc_id: str, payload: dict):
     update_forensic_data(doc_id, payload.get("data", []))
     
     return {"status": "Human Review Completed and Saved"}
+
 @app.post("/api/analyze-document")
-async def analyze_document(file: UploadFile = File(...), uploader_id: str = Form(...)): # <-- ADDED
+async def analyze_document(file: UploadFile = File(...), uploader_id: str = Form(...)):
+    from database.supabase_client import supabase, save_forensic_data
+    
     file_bytes = await file.read()
+    
+    # 1. AI EXTRACTION
     results = extract_with_gpt4o(file_bytes)
     
-    # Pass the ID to the database saver
-    doc_id = save_forensic_data(file.filename, results, uploader_id) 
+    # 2. UPLOAD PHYSICAL FILE TO CLOUD STORAGE
+    # We add a random UUID to the filename so if 2 users upload "evidence.pdf", they don't overwrite each other!
+    unique_filename = f"{uuid.uuid4()}_{file.filename}"
+    
+    # Send the file bytes to our 'evidence' bucket
+    supabase.storage.from_("evidence").upload(unique_filename, file_bytes, {"content-type": file.content_type})
+    
+    # Get the public URL for the React dashboard to display
+    file_url = supabase.storage.from_("evidence").get_public_url(unique_filename)
+    
+    # 3. SAVE TO DATABASE
+    doc_id = save_forensic_data(file.filename, file_url, results, uploader_id) # <-- Pass the URL
     
     return {
         "filename": file.filename,
