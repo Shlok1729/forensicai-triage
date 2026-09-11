@@ -1,5 +1,6 @@
 import io
 import csv
+from typing import Optional
 from fastapi.responses import Response
 from fastapi import FastAPI, UploadFile, File, Form
 from fastapi.middleware.cors import CORSMiddleware
@@ -67,72 +68,94 @@ def update_document(doc_id: str, payload: dict):
     return {"status": "Human Review Completed and Saved"}
 
 @app.post("/api/analyze-document")
-async def analyze_document(file: UploadFile = File(...), uploader_id: str = Form(...)):
+async def analyze_document(file: UploadFile = File(...), uploader_id: Optional[str] = Form("anonymous")):
     from database.supabase_client import supabase, save_forensic_data
+    
+    # Fallback to anonymous if uploader_id is empty or missing
+    if not uploader_id or str(uploader_id).strip().lower() in ("undefined", "null", "none", ""):
+        uploader_id = "anonymous"
     
     file_bytes = await file.read()
     
     # 1. AI EXTRACTION
     results = extract_with_gpt4o(file_bytes)
     
-    # 2. UPLOAD PHYSICAL FILE TO CLOUD STORAGE
-    # We add a random UUID to the filename so if 2 users upload "evidence.pdf", they don't overwrite each other!
-    unique_filename = f"{uuid.uuid4()}_{file.filename}"
+    file_url = ""
+    doc_id = str(uuid.uuid4())
     
-    # Send the file bytes to our 'evidence' bucket
-    supabase.storage.from_("evidence").upload(unique_filename, file_bytes, {"content-type": file.content_type})
+    # 2. UPLOAD PHYSICAL FILE TO CLOUD STORAGE (if Supabase is available)
+    try:
+        unique_filename = f"{uuid.uuid4()}_{file.filename}"
+        supabase.storage.from_("evidence").upload(unique_filename, file_bytes, {"content-type": file.content_type})
+        file_url = supabase.storage.from_("evidence").get_public_url(unique_filename)
+    except Exception as e:
+        print(f"⚠️ Supabase Storage Upload failed: {e}")
     
-    # Get the public URL for the React dashboard to display
-    file_url = supabase.storage.from_("evidence").get_public_url(unique_filename)
-    
-    # 3. SAVE TO DATABASE
-    doc_id = save_forensic_data(file.filename, file_url, results, uploader_id) # <-- Pass the URL
+    # 3. SAVE TO DATABASE (if Supabase is available)
+    try:
+        saved_id = save_forensic_data(file.filename, file_url, results, uploader_id)
+        if saved_id:
+            doc_id = saved_id
+    except Exception as e:
+        print(f"⚠️ Supabase Database Save failed: {e}")
     
     return {
         "filename": file.filename,
         "database_id": doc_id,
-        "status": "Saved to Database",
+        "status": "Saved to Database" if file_url else "Processed (Local Mode)",
         "pii_found_count": len(results),
         "data": results
     }
 
 # 2. Update the Dashboard endpoint to FILTER by the uploader_id
 @app.get("/api/documents")
-def get_all_documents(uploader_id: str): # <-- REQUIRE ID TO FETCH FILES
+def get_all_documents(uploader_id: Optional[str] = None):
     from database.supabase_client import supabase
     
-    # ONLY fetch files where the uploader_id matches the logged-in user
-    response = supabase.table("documents").select("*").eq("uploader_id", uploader_id).order("uploaded_at", desc=True).execute()
+    if not uploader_id or str(uploader_id).strip().lower() in ("undefined", "null", "none", ""):
+        return {"status": "success", "data": []}
     
-    docs = response.data
-    for doc in docs:
-        pii_resp = supabase.table("detected_pii").select("id", count="exact").eq("document_id", doc['id']).execute()
-        doc['pii_count'] = pii_resp.count if pii_resp.count else 0
+    try:
+        # ONLY fetch files where the uploader_id matches the logged-in user
+        response = supabase.table("documents").select("*").eq("uploader_id", uploader_id).order("uploaded_at", desc=True).execute()
         
-    return {"status": "success", "data": docs}
+        docs = response.data or []
+        for doc in docs:
+            pii_resp = supabase.table("detected_pii").select("id", count="exact").eq("document_id", doc['id']).execute()
+            doc['pii_count'] = pii_resp.count if pii_resp.count else 0
+            
+        return {"status": "success", "data": docs}
+    except Exception as e:
+        print(f"⚠️ Supabase fetch error: {e}")
+        return {"status": "error", "message": "Database currently unavailable", "data": []}
+
 @app.get("/api/document/{doc_id}")
 def get_single_document(doc_id: str):
     from database.supabase_client import supabase
     
-    # 1. Fetch the document details
-    doc_resp = supabase.table("documents").select("*").eq("id", doc_id).execute()
-    if not doc_resp.data:
-        return {"status": "error", "message": "Document not found"}
+    try:
+        # 1. Fetch the document details
+        doc_resp = supabase.table("documents").select("*").eq("id", doc_id).execute()
+        if not doc_resp.data:
+            return {"status": "error", "message": "Document not found"}
+            
+        # 2. Fetch all PII associated with this document
+        pii_resp = supabase.table("detected_pii").select("*").eq("document_id", doc_id).execute()
         
-    # 2. Fetch all PII associated with this document
-    pii_resp = supabase.table("detected_pii").select("*").eq("document_id", doc_id).execute()
-    
-    # 3. TRANSLATE DB COLUMNS TO REACT FORMAT!
-    formatted_data = []
-    for row in pii_resp.data:
-        formatted_data.append({
-            "type": row["category"],          # DB 'category' -> React 'type'
-            "value": row["raw_value"],        # DB 'raw_value' -> React 'value'
-            "associated_person": row["associated_person"]
-        })
-    
-    return {
-        "status": "success",
-        "document": doc_resp.data[0],
-        "data": formatted_data
-    }
+        # 3. TRANSLATE DB COLUMNS TO REACT FORMAT!
+        formatted_data = []
+        for row in pii_resp.data:
+            formatted_data.append({
+                "type": row["category"],          # DB 'category' -> React 'type'
+                "value": row["raw_value"],        # DB 'raw_value' -> React 'value'
+                "associated_person": row["associated_person"]
+            })
+        
+        return {
+            "status": "success",
+            "document": doc_resp.data[0],
+            "data": formatted_data
+        }
+    except Exception as e:
+        print(f"⚠️ Supabase fetch error: {e}")
+        return {"status": "error", "message": "Database currently unavailable"}

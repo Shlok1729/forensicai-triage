@@ -21,7 +21,7 @@ export default function UploadZone({ API_URL, onUploadSuccess, userId }: any) {
 
     const formData = new FormData();
     formData.append("file", file);
-    formData.append("uploader_id", userId); // Include the uploader's ID in the form data
+    formData.append("uploader_id", userId || "anonymous"); // Include the uploader's ID or fallback
 
     try {
       const response = await axios.post(`${API_URL}/api/analyze-document`, formData);

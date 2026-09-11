@@ -13,14 +13,23 @@ def extract_with_gpt4o(file_bytes: bytes):
     """The ULTRA Tier: Converts document to images and uses GPT-4o Vision to extract PII perfectly."""
     print("🚀 Engaging GPT-4o Vision Agent (ULTRA Accuracy)...")
     
-    # 1. Convert PDF to an Image (GPT-4o Vision reads images natively)
-    images = convert_from_bytes(file_bytes)
-    first_page = images[0] # For the prototype, we scan the first page
-    
-    # 2. Convert the image to Base64 to send over the internet
-    buffered = BytesIO()
-    first_page.save(buffered, format="JPEG")
-    base64_image = base64.b64encode(buffered.getvalue()).decode('utf-8')
+    # 1. Convert PDF or Image to Base64 (GPT-4o Vision reads images natively)
+    try:
+        images = convert_from_bytes(file_bytes)
+        first_page = images[0] # For the prototype, we scan the first page
+        buffered = BytesIO()
+        first_page.save(buffered, format="JPEG")
+        base64_image = base64.b64encode(buffered.getvalue()).decode('utf-8')
+    except Exception as e:
+        from PIL import Image
+        try:
+            img = Image.open(BytesIO(file_bytes))
+            buffered = BytesIO()
+            img.convert("RGB").save(buffered, format="JPEG")
+            base64_image = base64.b64encode(buffered.getvalue()).decode('utf-8')
+        except Exception as img_err:
+            print(f"Failed to decode file as PDF or Image: {e}, {img_err}")
+            return []
     
     # 3. The Forensic System Prompt (This is the secret sauce!)
     system_prompt = """
